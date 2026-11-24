@@ -157,7 +157,10 @@ def _best_supported_quad(gray: np.ndarray, extra: list[np.ndarray], min_area_rat
     edges, dist = _edge_dist(gray)
     sa = float(gray.shape[0] * gray.shape[1])
     best = None
-    for q in list(extra) + _line_quads(edges, min_area_ratio * sa):
+    cands = sorted(list(extra) + _line_quads(edges, min_area_ratio * sa), key=cv2.contourArea, reverse=True)
+    for q in cands:
+        if best is not None and cv2.contourArea(q) / sa <= best[0]:
+            break  # score ≤ area share (support ≤ 1): no smaller quad can win — same result, far fewer checks
         sides = _side_support(q, dist)
         if min(sides) < EDGE_SUPPORT_MIN:
             continue
@@ -180,13 +183,12 @@ def _max_area_quad(hull: np.ndarray):
         eps *= 1.5
     if len(pts) < 4:
         return None
-    best, best_a = None, 0.0
-    for idx in itertools.combinations(range(len(pts)), 4):
-        q = pts[list(idx)]
-        a = 0.5 * abs(float(np.dot(q[:, 0], np.roll(q[:, 1], -1)) - np.dot(q[:, 1], np.roll(q[:, 0], -1))))
-        if a > best_a:
-            best, best_a = q, a
-    return best
+    # all 4-vertex combinations at once (hull order keeps each one a simple polygon): shoelace area
+    idx = np.array(list(itertools.combinations(range(len(pts)), 4)))
+    q = pts[idx]  # (n, 4, 2)
+    x, y = q[..., 0].astype(np.float64), q[..., 1].astype(np.float64)
+    area = 0.5 * np.abs((x * np.roll(y, -1, axis=1)).sum(1) - (y * np.roll(x, -1, axis=1)).sum(1))
+    return q[int(np.argmax(area))]
 
 
 def _detect_page_region(small: np.ndarray, gray: np.ndarray, min_area_ratio: float):
