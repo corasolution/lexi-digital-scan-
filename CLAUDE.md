@@ -205,6 +205,8 @@ npm run dev                                                 # open http://localh
 LEXI_ENGINE_CMD="$PWD/../engine/.venv/bin/python -m lexi_engine serve" LEXI_ENGINE_CWD="$PWD/../engine" npm run tauri dev
 #    from app/; use ABSOLUTE paths: tauri dev runs the app inside src-tauri/, so ../engine would miss
 #    without LEXI_ENGINE_CMD the app uses the sidecar next to the exe
+#    Mac without Homebrew: ./scripts/dev-mac.sh (app) or ./scripts/dev-mac.sh test [pytest args] — engine/.venv
+#    + Tesseract and FriBiDi from conda-forge in ~/.local/share/lexi-tesseract (micromamba, no admin rights)
 
 # C) Release installers — two editions, same app id (upgrade core → 3D in place)
 ./scripts/build-heif-decoder.sh                            # once per CLEAN venv: decode-only HEIC (no GPL x265)
