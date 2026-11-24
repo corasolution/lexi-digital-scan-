@@ -270,7 +270,7 @@ def auto_crop(cat: Catalog, item_id: str, f: dict, seq: int) -> dict | None:
         return None
     try:
         img = load_bgr(f["path"])
-        quad = enh.detect_page(img)
+        quad = enh.detect_page(img, supported_only=True)
         if quad is None:
             return None
         h, w = img.shape[:2]

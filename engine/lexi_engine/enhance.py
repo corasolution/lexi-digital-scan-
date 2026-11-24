@@ -27,8 +27,10 @@ def order_quad(pts: np.ndarray) -> np.ndarray:
                     dtype=np.float32)  # tl, tr, br, bl
 
 
-def detect_page(img: np.ndarray, min_area_ratio: float = 0.2):
+def detect_page(img: np.ndarray, min_area_ratio: float = 0.2, supported_only: bool = False):
     """Return the 4 page corners (tl,tr,br,bl) in image coords, or None.
+    supported_only: only an outline whose every side lies on real image edges (the capture-time
+    crop uses it, so an uncertain outline — e.g. one page of a spread — never cuts a shot).
 
     Works on a downscaled copy for speed. Used both for live camera preview
     (auto-crop overlay) and for the warp step.
@@ -52,18 +54,117 @@ def detect_page(img: np.ndarray, min_area_ratio: float = 0.2):
                 best, best_area = approx, area
         if best is not None:
             break
-    if best is None:
-        quad = _detect_page_region(small, gray, min_area_ratio)
-        if quad is None:
-            return None
-        quad = order_quad(quad / scale)
-    else:
-        quad = order_quad(best.reshape(4, 2) / scale)
+    contour = None if best is None else order_quad(best.reshape(4, 2))
+    region = _detect_page_region(small, gray, min_area_ratio) if contour is None else None
+    # A white book on a light desk next to a white lamp: the contour / region outline swallows the
+    # lamp and runs to the frame edge. Score every candidate — incl. quads from the page's long
+    # straight edges — by how much of each side lies on a real image edge (a side along the frame
+    # border or across the desk has none) and keep the largest well-supported one.
+    quad = _best_supported_quad(gray, [q for q in (contour, region) if q is not None], min_area_ratio)
+    if quad is None and not supported_only:
+        quad = contour if contour is not None else region  # nothing well supported: as before
+    if quad is None:
+        return None
+    quad = order_quad(quad / scale)
     # Reject "page" == whole frame (nothing to crop)
     frame_area = h * w
     if cv2.contourArea(quad) > 0.98 * frame_area:
         return None
     return quad
+
+
+EDGE_SUPPORT_MIN = 0.45  # every side of an accepted outline lies on an image edge for ≥ 45 % of its length
+
+
+def _edge_dist(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    v = float(np.median(gray))
+    edges = cv2.Canny(gray, int(max(10, 0.5 * v)), int(min(255, 1.2 * v + 30)))
+    dist = cv2.distanceTransform(255 - cv2.dilate(edges, np.ones((3, 3), np.uint8)), cv2.DIST_L2, 3)
+    return edges, dist
+
+
+def _side_support(quad: np.ndarray, dist: np.ndarray) -> list[float]:
+    """Per side: share of its length within 3 px of an image edge (points on the frame border count 0)."""
+    h, w = dist.shape
+    out = []
+    for i in range(4):
+        a, b = quad[i], quad[(i + 1) % 4]
+        t = np.linspace(0.05, 0.95, max(8, int(np.linalg.norm(b - a) / 2)))[:, None]
+        p = a + (b - a) * t
+        x = np.clip(p[:, 0].round().astype(int), 0, w - 1)
+        y = np.clip(p[:, 1].round().astype(int), 0, h - 1)
+        inside = (p[:, 0] > 2) & (p[:, 0] < w - 3) & (p[:, 1] > 2) & (p[:, 1] < h - 3)
+        out.append(float(((dist[y, x] <= 3) & inside).mean()))
+    return out
+
+
+def _line_quads(edges: np.ndarray, min_area: float) -> list[np.ndarray]:
+    """Quads from pairs of long near-horizontal and near-vertical edge lines (Hough)."""
+    import itertools
+
+    h, w = edges.shape
+    segs = cv2.HoughLinesP(edges, 1, np.pi / 360, threshold=60, minLineLength=int(0.2 * min(h, w)),
+                           maxLineGap=int(0.03 * max(h, w)))
+    if segs is None:
+        return []
+    segs = segs.reshape(-1, 4).astype(np.float32)
+    length = np.hypot(segs[:, 2] - segs[:, 0], segs[:, 3] - segs[:, 1])
+    ang = np.degrees(np.arctan2(segs[:, 3] - segs[:, 1], segs[:, 2] - segs[:, 0])) % 180
+
+    def pick(ok, horizontal: bool) -> list[int]:
+        chosen: list[int] = []
+        tol = 0.025 * (h if horizontal else w)
+        for i in np.argsort(-length):
+            if not ok(i):
+                continue
+            off = (segs[i][1] + segs[i][3]) / 2 if horizontal else (segs[i][0] + segs[i][2]) / 2
+            same = any(abs(off - ((segs[j][1] + segs[j][3]) / 2 if horizontal else (segs[j][0] + segs[j][2]) / 2)) < tol
+                       and abs(ang[i] - ang[j]) < 6 for j in chosen)
+            if not same:  # text baselines give dozens of near-copies of one line
+                chosen.append(i)
+            if len(chosen) == 12:
+                break
+        return chosen
+
+    def meet(l1, l2):
+        (x1, y1, x2, y2), (x3, y3, x4, y4) = l1, l2
+        d = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+        if abs(d) < 1e-6:
+            return None
+        a, b = x1 * y2 - y1 * x2, x3 * y4 - y3 * x4
+        return np.array([(a * (x3 - x4) - (x1 - x2) * b) / d, (a * (y3 - y4) - (y1 - y2) * b) / d], np.float32)
+
+    hor = pick(lambda i: min(ang[i], 180 - ang[i]) < 30, True)
+    ver = pick(lambda i: abs(ang[i] - 90) < 30, False)
+    out = []
+    for t, b in itertools.combinations(hor, 2):
+        for l, r in itertools.combinations(ver, 2):
+            pts = [meet(segs[t], segs[l]), meet(segs[t], segs[r]), meet(segs[b], segs[r]), meet(segs[b], segs[l])]
+            if any(p is None for p in pts):
+                continue
+            q = order_quad(np.array(pts))
+            if not cv2.isContourConvex(q.reshape(-1, 1, 2)):
+                continue
+            if (q[:, 0] < -0.02 * w).any() or (q[:, 0] > 1.02 * w).any() or (q[:, 1] < -0.02 * h).any() or (q[:, 1] > 1.02 * h).any():
+                continue
+            if min_area < cv2.contourArea(q) < 0.97 * w * h:
+                out.append(q)
+    return out
+
+
+def _best_supported_quad(gray: np.ndarray, extra: list[np.ndarray], min_area_ratio: float):
+    """The largest candidate whose every side is supported by image edges (score = area × mean support²)."""
+    edges, dist = _edge_dist(gray)
+    sa = float(gray.shape[0] * gray.shape[1])
+    best = None
+    for q in list(extra) + _line_quads(edges, min_area_ratio * sa):
+        sides = _side_support(q, dist)
+        if min(sides) < EDGE_SUPPORT_MIN:
+            continue
+        score = cv2.contourArea(q) / sa * float(np.mean(sides)) ** 2
+        if best is None or score > best[0]:
+            best = (score, q)
+    return None if best is None else best[1]
 
 
 def _max_area_quad(hull: np.ndarray):
