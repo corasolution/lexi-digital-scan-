@@ -362,6 +362,51 @@ def test_photogrammetry_coverage_and_preview(rpc, fx3d):
     assert v["kind"] == "reconstructed" and res["stats"]["faces"] > 5000 and res["stats"]["vertex_colors"]
 
 
+def test_finger_removal_new_version(rpc, tmp_path):
+    """Fingers holding a page at its edge are found (skin coming in from the edge, not skin-like print
+    inside the page), filled in a NEW "Fingers removed" version; the source stays as it was."""
+    from PIL import Image, ImageDraw
+    page = Image.open(FIX / "book_page_phone.jpg").convert("RGB")
+    w, h = page.size
+    crop = page.crop((int(0.25 * w), int(0.1 * h), int(0.76 * w), int(0.9 * h)))  # the paper only
+    cw, ch = crop.size
+    held = crop.copy()
+    d = ImageDraw.Draw(held)
+    for k in range(3):  # three fingertips coming in over the bottom edge
+        x = int(cw * (0.2 + 0.12 * k))
+        d.ellipse((x, int(ch * 0.9), x + int(cw * 0.09), int(ch * 1.08)), fill=(214, 156, 118))
+    d.ellipse((int(cw * 0.6), int(ch * 0.4), int(cw * 0.7), int(ch * 0.5)), fill=(214, 156, 118))  # skin-like print inside
+    held_p, clean_p = tmp_path / "held.jpg", tmp_path / "clean.jpg"
+    held.save(held_p, quality=92)
+    crop.save(clean_p, quality=92)
+    it = rpc.call("item.create", type="book", title="Fingers test")
+    rpc.call("item.add_files", id=it["id"], files=[str(held_p), str(clean_p)])
+    found = rpc.call("fingers.detect", id=it["id"])
+    assert found["version"] == 1 and list(found["pages"]) == ["1"], found  # the clean page: nothing
+    boxes = found["pages"]["1"]
+    assert all(b[1] > 0.8 for b in boxes), boxes  # only the fingertips at the bottom, not the print inside
+    v1 = rpc.call("item.get", id=it["id"])["versions"][0]
+    sha_before = [p["sha256"] for p in v1["pages"]]
+    it2 = rpc.call("fingers.remove", id=it["id"], regions=found["pages"])
+    v = it2["versions"][-1]
+    assert v["kind"] == "edited" and v["label"] == "Fingers removed" and v["params"]["fingers"]["pages"] == [1]
+    assert [p["extra"]["fingers_removed"] for p in v["pages"]] == [True, False] and v["pages"][0]["extra"]["filled_pct"] > 0.5
+    out = np.asarray(Image.open(v["pages"][0]["path"]).convert("RGB")).astype(int)
+    fy = int(ch * 0.95)
+    tip = out[fy - 5:fy + 5, int(cw * 0.22):int(cw * 0.27)].reshape(-1, 3).mean(0)
+    paper = np.asarray(crop).astype(int)[int(ch * 0.8):int(ch * 0.85), int(cw * 0.2):int(cw * 0.3)].reshape(-1, 3).mean(0)
+    assert abs(tip - paper).max() < 25, (tip, paper)  # the fingertip area now looks like the paper around it
+    inside = out[int(ch * 0.45), int(cw * 0.65)]
+    assert inside[0] > 180 and inside[2] < 150, inside  # skin-like print inside the page untouched
+    assert [p["sha256"] for p in rpc.call("item.get", id=it["id"])["versions"][0]["pages"]] == sha_before
+    ev = [e for e in rpc.call("premis.events", id=it["id"]) if "fingers removed" in e["detail"]]
+    assert ev and ev[0]["type"] == "creation", ev
+    with pytest.raises(RuntimeError, match="mark at least one area"):
+        rpc.call("fingers.remove", id=it["id"], regions={})
+    with pytest.raises(RuntimeError, match="not in version"):
+        rpc.call("fingers.remove", id=it["id"], regions={"9": [[0.1, 0.1, 0.1, 0.1]]}, from_version=1)
+
+
 def test_book_spread_split_and_dewarp(rpc):
     it = rpc.call("item.create", type="book", title="Spread test", metadata={"language": "eng", "rights": "Public domain"})
     # page 1: a two-page spread, page 2: a single curled page, page 3: a normal flat page

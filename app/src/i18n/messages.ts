@@ -68,6 +68,7 @@ export const TEMPLATES: string[] = [
   // redaction / access
   "a reason is required for a redaction",
   "draw at least one redaction box",
+  "mark at least one area to fill",
   "source version has no pages",
   // capture standard
   "pick two ruler marks at least 50 px apart and give their distance in mm",

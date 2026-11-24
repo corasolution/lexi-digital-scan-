@@ -90,7 +90,7 @@ LEASE_TTL = int(os.environ.get("LEXI_LEASE_TTL", "300"))
 # methods that change an item → the param naming it (or them). Refused while ANOTHER station holds it.
 WRITES = {m: "id" for m in (
     "metadata.set", "item.add_files", "scan.capture", "enhance.run", "ocr.run", "ocr.correct", "pdf.build",
-    "item.reorder", "item.discard_page", "item.delete", "access.redact", "object.clean", "object.reconstruct",
+    "item.reorder", "item.discard_page", "item.delete", "access.redact", "fingers.remove", "object.clean", "object.reconstruct",
     "ai.restore", "qc.submit", "qc.approve", "qc.reject", "qc.reopen", "qc.set_expected", "storage.repair")}
 WRITES.update({"unit.assign": "ids", "jobs.enqueue": "ids"})
 UPLOAD_KEEP_DAYS = 7

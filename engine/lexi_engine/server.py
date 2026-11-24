@@ -569,6 +569,14 @@ class Engine:
         from . import access
         return access.redact(self.need_cat(), id, regions, from_version, reason)
 
+    def m_fingers_detect(self, rid, id: str, from_version: int | None = None):
+        from . import fingers
+        return fingers.detect(self.need_cat(), id, from_version)
+
+    def m_fingers_remove(self, rid, id: str, regions: dict, from_version: int | None = None):
+        from . import fingers
+        return fingers.remove(self.need_cat(), id, regions, from_version)
+
     def m_access_status(self, rid, id: str):
         from . import access
         it = self.need_cat().get_item(id)

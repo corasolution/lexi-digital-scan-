@@ -24,7 +24,7 @@ RANK = {r: i for i, r in enumerate(ROLES)}
 
 # method → minimum role. Methods not listed are read-only and always allowed.
 NEEDS = {
-    "operator": {"item.create", "item.add_files", "item.reorder", "item.discard_page", "scan.capture", "enhance.run",
+    "operator": {"item.create", "item.add_files", "item.reorder", "item.discard_page", "scan.capture", "enhance.run", "fingers.remove",
                  "ocr.run", "pdf.build", "object.clean", "object.coverage", "object.reconstruct", "ai.restore",
                  "jobs.enqueue", "jobs.cancel", "jobs.retry", "jobs.clear", "phone.start", "phone.bind", "phone.stop",
                  "qc.submit", "qc.set_expected", "session.start", "session.end", "session.target", "session.ppi",

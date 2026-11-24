@@ -40,6 +40,9 @@ export default function ItemScreen({ go, itemId, settings, aiEnabled, me = null,
   const [redactMode, setRedactMode] = useState(false);
   const [boxes, setBoxes] = useState<Record<number, Box[]>>({});
   const [redactReason, setRedactReason] = useState("");
+  const [fingerMode, setFingerMode] = useState(false);
+  const [fingerBoxes, setFingerBoxes] = useState<Record<number, Box[]>>({});
+  const [fingerFound, setFingerFound] = useState<number | null>(null); // boxes the engine found, null = still looking
   useEffect(() => { call("item.context", { id: itemId }).then(setCtx).catch(() => setCtx(null)); }, [itemId]);
 
   const load = useCallback(async () => {
@@ -115,17 +118,27 @@ export default function ItemScreen({ go, itemId, settings, aiEnabled, me = null,
           <div className="flex flex-wrap items-center gap-2.5 text-sm">
             <VersionPick label={tr("Left")} versions={item.versions} value={left} onChange={setLeft} />
             <VersionPick label={tr("Right")} versions={item.versions} value={right} onChange={setRight} />
-            <Button variant={cropMode ? "dark" : "secondary"} className="!h-9" aria-pressed={cropMode} onClick={() => setCropMode((m) => !m)}>
+            <Button variant={cropMode ? "dark" : "secondary"} className="!h-9" aria-pressed={cropMode} onClick={() => { setCropMode((m) => !m); setRedactMode(false); setFingerMode(false); }}>
               {cropMode ? tr("Done adjusting") : tr("Adjust crop")}
             </Button>
             {cropMode && leftPage && (
               <Button variant="ghost" className="!h-9" onClick={() => setCrops((c) => { const n = { ...c }; delete n[leftPage.seq ?? 0]; return n; })}>{tr("Reset page")}</Button>
             )}
             {(
-              <Button variant={redactMode ? "dark" : "secondary"} className="!h-9" aria-pressed={redactMode} onClick={() => { setRedactMode((m) => !m); setCropMode(false); }}>
+              <Button variant={redactMode ? "dark" : "secondary"} className="!h-9" aria-pressed={redactMode} onClick={() => { setRedactMode((m) => !m); setCropMode(false); setFingerMode(false); }}>
                 {redactMode ? tr("Stop redacting") : tr("Redact…")}
               </Button>
             )}
+            <Button variant={fingerMode ? "dark" : "secondary"} className="!h-9" aria-pressed={fingerMode}
+              onClick={() => {
+                const on = !fingerMode;
+                setFingerMode(on); setCropMode(false); setRedactMode(false); setFingerBoxes({}); setFingerFound(null);
+                if (on) call<{ pages: Record<string, Box[]> }>("fingers.detect", { id: item.id, from_version: vL.number })
+                  .then((d) => { const b = Object.fromEntries(Object.entries(d.pages).map(([k, v]) => [Number(k), v])); setFingerBoxes(b); setFingerFound(Object.values(b).flat().length); })
+                  .catch((e) => { setErr(String(e?.message ?? e)); setFingerFound(0); });
+              }}>
+              {fingerMode ? tr("Stop removing fingers") : tr("Remove fingers…")}
+            </Button>
             {Object.keys(crops).length > 0 && <span className="text-xs text-accent">{Object.keys(crops).length}{" "}{tr("page")}{Object.keys(crops).length > 1 ? "s" : ""}{" "}{tr("with manual crop")}</span>}
             <div className="ml-auto flex items-center gap-2">
               <Button variant="secondary" className="!h-9 !w-9 !px-0" aria-label={tr("Previous page")} disabled={page === 0} onClick={() => setPage((p) => p - 1)}>‹</Button>
@@ -143,9 +156,10 @@ export default function ItemScreen({ go, itemId, settings, aiEnabled, me = null,
                   <div className={`flex h-[500px] items-center justify-center overflow-hidden rounded-xl ${v.kind === "original" ? "bg-[#3B342A]" : "bg-[#E7EAF0]"}`}>
                     {p ? (
                       <div className="relative inline-block">
-                        <img src={thumbUrl((i === 0 && (cropMode || redactMode) ? p.full_path : null) ?? p.display_path ?? p.path, 1200)} alt={tr("{v0}, page {v1}", { v0: v.label, v1: p.seq })} className="block max-h-[500px] max-w-full" draggable={false} />
+                        <img src={thumbUrl((i === 0 && (cropMode || redactMode || fingerMode) ? p.full_path : null) ?? p.display_path ?? p.path, 1200)} alt={tr("{v0}, page {v1}", { v0: v.label, v1: p.seq })} className="block max-h-[500px] max-w-full" draggable={false} />
                         {editing && <CropOverlay corners={crops[p.seq ?? 0]} onChange={(c) => setCrops((x) => ({ ...x, [p.seq ?? 0]: c }))} />}
                         {i === 0 && redactMode && <RedactOverlay boxes={boxes[p.seq ?? 0] ?? []} onChange={(b) => setBoxes((x) => ({ ...x, [p.seq ?? 0]: b }))} />}
+                        {i === 0 && fingerMode && <RedactOverlay variant="outline" boxes={fingerBoxes[p.seq ?? 0] ?? []} onChange={(b) => setFingerBoxes((x) => ({ ...x, [p.seq ?? 0]: b }))} />}
                       </div>
                     ) : (
                       <span className="text-sm text-muted">{tr("No page")}</span>
@@ -177,6 +191,25 @@ export default function ItemScreen({ go, itemId, settings, aiEnabled, me = null,
               </Button>
             </div>
           )}
+
+          {fingerMode && (() => {
+            const nBoxes = Object.values(fingerBoxes).flat().length;
+            const nPages = Object.values(fingerBoxes).filter((b) => b.length).length;
+            return (
+              <div className="flex flex-wrap items-center gap-2.5 rounded-xl border-2 border-accent bg-[#F3F6FD] p-4 text-sm">
+                <span className="mr-auto">
+                  <b>{tr("Remove fingers from v{v0}", { v0: vL.number })}</b>{" "}
+                  {fingerFound === null ? tr("Looking for fingers…") : fingerFound ? tr("Found {v0} area(s) at the page edges.", { v0: fingerFound }) : tr("No fingers found — drag boxes over any you see.")}{" "}
+                  {tr("{v0} box(es) on {v1} page(s). Click a box to remove it, drag to add one.", { v0: nBoxes, v1: nPages })}
+                  <span className="block text-xs text-muted">{tr("Creates a new “Fingers removed” version: the skin inside each box is filled from the page around it (a box with no skin is filled whole). The original stays untouched. What a finger covered cannot be recovered — re-shoot pages where it hides text.")}</span>
+                </span>
+                <Button disabled={!!busy || !nBoxes}
+                  onClick={() => run(tr("Removing fingers…"), () => call("fingers.remove", { id: item.id, from_version: vL.number, regions: Object.fromEntries(Object.entries(fingerBoxes).filter(([, b]) => b.length)) }).then(() => { setFingerBoxes({}); setFingerMode(false); }))}>
+                  {tr("Create version without fingers")}
+                </Button>
+              </div>
+            );
+          })()}
 
           <EnhancePanel item={item} sourceVersion={vL} page={page} busy={!!busy} manualCrops={Object.keys(crops).length} onRun={(profile, options, from) => run(tr("Enhancing…"), () => call("enhance.run", { id: item.id, profile, options: { ...options, page_corners: Object.keys(crops).length ? crops : undefined }, from_version: from }).then(() => { setCrops({}); setCropMode(false); }))} />
 

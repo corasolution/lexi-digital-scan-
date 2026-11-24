@@ -61,5 +61,6 @@
  "nothing to send overnight — run OCR first (closed and restricted items are never sent)",
  "that month has not started yet",
  "month must look like 2026-10",
- "format must be pdf or csv"
+ "format must be pdf or csv",
+ "mark at least one area to fill"
 ]
