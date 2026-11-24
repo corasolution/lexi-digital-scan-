@@ -23,8 +23,10 @@ case "${1:-app}" in
   test)
     shift || true
     cd "$ROOT/engine"
-    # fresh fixtures outside /tmp/lexi-fixtures, so images drawn without Khmer shaping are never reused
-    export LEXI_FIXTURES="${LEXI_FIXTURES:-$ROOT/engine/.pytest_cache/fixtures}"
+    # the committed fixtures (drawn on Linux with Khmer OS Siemreap): images drawn here use the bundled
+    # Noto Sans Khmer, whose curled test page bends too little for the dewarp threshold, and a stale
+    # /tmp/lexi-fixtures may hold images drawn without Khmer shaping. LEXI_FIXTURES=… to draw your own.
+    export LEXI_FIXTURES="${LEXI_FIXTURES:-$ROOT/engine/fixtures}"
     export LEXI_FIXTURES_3D="${LEXI_FIXTURES_3D:-$ROOT/engine/.pytest_cache/fixtures-3d}"
     exec "$PY" -m pytest tests/ -q "$@"
     ;;
