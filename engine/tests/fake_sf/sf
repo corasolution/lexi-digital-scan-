@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Stand-in for Siegfried's `sf` in tests (the real binary is built on the release PC by
+scripts/fetch-siegfried.*). It prints the same shapes as sf 1.11 — `-version` and `-json`
+(pkg/writer/writer.go) — and identifies a few formats by their first bytes, with real PRONOM IDs.
+Like sf, it refuses to run when -home has no default.sig. Each run is logged to $FAKE_SF_LOG."""
+import datetime
+import json
+import os
+import sys
+
+SIGS = [(b"\xff\xd8\xff", "fmt/43", "JPEG File Interchange Format", "1.01", "image/jpeg"),
+        (b"\x89PNG\r\n\x1a\n", "fmt/11", "Portable Network Graphics", "1.0", "image/png"),
+        (b"II*\x00", "fmt/353", "Tagged Image File Format", "", "image/tiff"),
+        (b"%PDF-1.7", "fmt/276", "Acrobat PDF 1.7 - Portable Document Format", "1.7", "application/pdf"),
+        (b"%PDF-1.5", "fmt/19", "Acrobat PDF 1.5 - Portable Document Format", "1.5", "application/pdf"),
+        (b"%PDF-1.4", "fmt/18", "Acrobat PDF 1.4 - Portable Document Format", "1.4", "application/pdf"),
+        (b"glTF", "fmt/1315", "glTF Binary", "2.0", "model/gltf-binary")]
+IDS = [["pronom", "DROID_SignatureFile_V125.xml; container-signature-20260119.xml"]]
+
+args = sys.argv[1:]
+home = None
+if "-home" in args:
+    i = args.index("-home")
+    home = args[i + 1]
+    del args[i:i + 2]
+if home is None or not os.path.isfile(os.path.join(home, "default.sig")):
+    sys.stderr.write("[FATAL] open default.sig: no such file or directory\n")
+    sys.exit(1)
+if os.environ.get("FAKE_SF_LOG"):
+    with open(os.environ["FAKE_SF_LOG"], "a") as log:
+        log.write(json.dumps(sys.argv[1:]) + "\n")
+if "-version" in args:
+    print("siegfried 1.11.9")
+    print(f"{os.path.join(home, 'default.sig')} (2026-01-20T10:00:00+11:00)\nidentifiers: ")
+    for n, d in IDS:
+        print(f"  - {n}: {d}")
+    sys.exit(0)
+files = [a for a in args if not a.startswith("-")]
+out = []
+for f in files:
+    head = open(f, "rb").read(16)
+    hit = next((s for s in SIGS if head.startswith(s[0])), None)
+    m = ({"ns": "pronom", "id": hit[1], "format": hit[2], "version": hit[3], "mime": hit[4], "class": "",
+          "basis": "byte match at 0", "warning": ""} if hit else
+         {"ns": "pronom", "id": "UNKNOWN", "format": "", "version": "", "mime": "", "class": "", "basis": "",
+          "warning": "no match"})
+    out.append({"filename": f, "filesize": os.path.getsize(f), "modified": "2026-11-23T10:00:00+07:00",
+                "errors": "", "matches": [m]})
+print(json.dumps({"siegfried": "1.11.9", "scandate": datetime.datetime.now().astimezone().isoformat(),
+                  "signature": "default.sig", "created": "2026-01-20T10:00:00+11:00",
+                  "identifiers": [{"name": n, "details": d} for n, d in IDS], "files": out}))

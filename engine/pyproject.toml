@@ -1,0 +1,22 @@
+[project]
+name = "lexi-engine"
+version = "1.31.0"
+description = "Lexi Digital Scan processing engine (enhance, OCR, PDF, catalog, export, phone capture)"
+requires-python = ">=3.11"
+dependencies = ["opencv-contrib-python-headless>=4.10", "numpy>=1.26", "pillow>=10.4", "pillow-heif>=0.18", "rawpy>=0.21", "pypdfium2>=4.30",
+  "pikepdf>=9.0", "img2pdf>=0.5", "qrcode>=7.4", "pymarc>=5.2", "rdflib>=7.0", "onnx>=1.16", "onnxruntime>=1.18", "cryptography>=42",
+  "trimesh>=4.4", "scipy>=1.13", "networkx>=3.2", "fast_simplification>=0.2.0", "rtree>=1.2", "scikit-image>=0.22", "pycolmap>=3.10"]
+
+[project.scripts]
+lexi-engine = "lexi_engine.server:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyinstaller>=6", "moto[server]>=5", "tifffile>=2024.1"]
+# Lexi Hub (catalogue on PostgreSQL) — not bundled in the station sidecar
+hub = ["psycopg[binary]>=3.2"]
+
+[tool.setuptools.packages.find]
+include = ["lexi_engine*"]
+
+[tool.setuptools.package-data]
+lexi_engine = ["fonts/*.ttf", "fonts/*.txt"]

@@ -1,0 +1,33 @@
+# Lexi Hub as a systemd service (Ubuntu/Debian server). Install:
+#   sudo useradd --system --home /var/lib/lexi --create-home lexi
+#   sudo -u lexi python3 -m venv /opt/lexi && sudo /opt/lexi/bin/pip install "/path/to/engine[hub]"
+#   sudo cp scripts/lexi-hub.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable --now lexi-hub
+# Pair a station (prints the code once):
+#   sudo -u lexi /opt/lexi/bin/lexi-engine hub --root /srv/lexi/archive --name 10.10.0.5 --pair "Scan PC 1"
+# Firewall: allow TCP 8443 from the scan rooms only.
+[Unit]
+Description=Lexi Hub (Lexi Digital Scan archive server)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=lexi
+Group=lexi
+# the hub CA, station list and the PostgreSQL URL live here (mode 0600), never in the archive
+Environment=LEXI_SECRETS_DIR=/var/lib/lexi/secrets
+# catalogue on PostgreSQL (optional; without it the archive's catalog.db is used)
+# Environment=LEXI_DB_URL=postgresql://lexi@localhost:5432/lexi
+# PRONOM format IDs on the hub (v1.25): ./scripts/fetch-siegfried.sh linux/amd64, copy app/src-tauri/resources/siegfried to /opt/lexi/siegfried
+# Environment=LEXI_SF=/opt/lexi/siegfried/sf
+# Environment=LEXI_SF_HOME=/opt/lexi/siegfried/home
+ExecStart=/opt/lexi/bin/lexi-engine hub --root /srv/lexi/archive --name 10.10.0.5 --port 8443
+Restart=on-failure
+RestartSec=5
+# stations reconnect by themselves after a restart (they keep their pairing; sessions are renewed)
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/srv/lexi /var/lib/lexi
+
+[Install]
+WantedBy=multi-user.target

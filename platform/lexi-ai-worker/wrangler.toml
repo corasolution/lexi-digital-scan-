@@ -1,0 +1,40 @@
+name = "lexi-ai"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+routes = [{ pattern = "ai.lexicoretech.com", custom_domain = true },        # AI service (/v1)
+          { pattern = "account.lexicoretech.com", custom_domain = true }]  # customer portal (src/portal.js)
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lexi-ai"
+database_id = "REPLACE_AFTER: wrangler d1 create lexi-ai"
+
+[vars]
+# Lexi Core's licence PUBLIC key (scripts/issue-licence.py --new-key). The same key is built into every app.
+LICENCE_PUBKEY = "REPLACE_WITH_LEXI_LICENCE_PUBLIC_KEY"
+# Model per tier and Gemini prices (USD per 1M tokens, paid tier). Update here when Google changes them:
+# credits follow automatically, so the margin stays cost + 50 %. Flash rises to 1.50 / 7.50 on 2027-01-01.
+MODELS = '{"lite": "gemini-3.1-flash-lite", "quality": "gemini-3.6-flash"}'
+PRICES = '{"gemini-3.1-flash-lite": {"in": 0.25, "out": 1.50}, "gemini-3.6-flash": {"in": 0.75, "out": 3.75}}'
+PORTAL_URL = "https://account.lexicoretech.com"
+# crash reports (src/crash.js, v1.30): apps allowed to post to /v1/crash-reports/<app>
+CRASH_APPS = '["lexi-digital-scan", "lexi-digital-scan-3d", "lexi-ereader"]'
+# ABA PayWay: sandbox until ABA gives the production base URL + merchant id
+ABA_BASE = "https://checkout-sandbox.payway.com.kh"
+ABA_MERCHANT_ID = "REPLACE_WITH_ABA_MERCHANT_ID"
+TOPUP = '{"usd": 15, "credits": 10000, "days": 365}'
+# Pro by subscription (src/account.js): USD per PC; AI credits per PC a month included
+PLANS = '{"pro": {"month": 20, "year": 240, "ai_credits_month": 5000}}'
+# secrets for subscription licences (scripts/issue-licence.py --signer, every ~4 months, root key stays offline):
+#   wrangler secret put SIGNER_CERT   (the "cert" JSON)     wrangler secret put SIGNER_KEY   (the "private_key")
+
+# account email (src/mail.js): Cloudflare Email Service, Workers Paid plan; onboard lexicoretech.com in Email Service first
+MAIL_FROM = "Lexi Core <account@lexicoretech.com>"
+
+[[send_email]]
+name = "EMAIL"
+
+[triggers]
+crons = ["0 1 * * *"]   # 08:00 Phnom Penh: charge monthly subscriptions that are due (ABA saved token)
+# secrets: wrangler secret put ABA_API_KEY ; wrangler secret put SETUP_TOKEN (then open /setup?token=… once)
+# secret: wrangler secret put GEMINI_KEY   (a PAID-tier key: the free tier may use data for training)

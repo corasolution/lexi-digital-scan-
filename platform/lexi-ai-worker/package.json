@@ -1,0 +1,14 @@
+{
+  "name": "lexi-ai-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --no-warnings dev-server.mjs",
+    "deploy": "wrangler deploy",
+    "test": "node --no-warnings --test test/*.test.mjs",
+    "test:workerd": "node --no-warnings --test test-workerd/*.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.167.0"
+  }
+}

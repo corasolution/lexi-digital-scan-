@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Lexi Digital Scan 3D",
+  "bundle": {
+    "shortDescription": "Digitize photos, books, maps and 3D objects for Lexi eLibrary"
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://updates.lexicoretech.com/lexi-digital-scan-3d/latest.json"
+      ]
+    }
+  }
+}

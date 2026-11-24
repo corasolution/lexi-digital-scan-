@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSCameraUsageDescription</key>
+  <string>Lexi Digital Scan uses the camera to scan photos, books and maps.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Lexi Digital Scan receives scans from your phone over the local Wi-Fi network.</string>
+</dict>
+</plist>

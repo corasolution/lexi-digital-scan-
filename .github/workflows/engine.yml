@@ -1,0 +1,39 @@
+# Engine tests on both catalogue databases (Lexi Hub phase 0). Written for GitHub Actions; not run here.
+name: engine
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgresql]
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: lexi, POSTGRES_PASSWORD: lexi, POSTGRES_DB: lexi_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U lexi" --health-interval 5s --health-retries 10
+    env:
+      PG_URL: postgresql://lexi:lexi@127.0.0.1:5432/lexi_test
+      LEXI_FIXTURES: /tmp/lexi-fixtures
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-khm php-cli php-zip
+      - run: pip install -e "engine[dev,hub]"
+      - run: python engine/tests/make_fixtures.py "$LEXI_FIXTURES"
+      - name: loc.gov schemas (MARC21slim, METS, PREMIS) for the export checks (v1.29)
+        run: |
+          mkdir -p /tmp/loc-xsd && cd /tmp/loc-xsd
+          curl -fsSLO https://www.loc.gov/standards/marcxml/schema/MARC21slim.xsd
+          curl -fsSLO https://www.loc.gov/standards/mets/mets.xsd
+          curl -fsSL -o premis.xsd https://www.loc.gov/standards/premis/v3/premis.xsd
+          echo "LEXI_XSD_LOC=/tmp/loc-xsd" >> "$GITHUB_ENV"
+      - name: tests (${{ matrix.db }})
+        working-directory: engine
+        run: |
+          export LEXI_PG_TEST_URL="$PG_URL"
+          if [ "${{ matrix.db }}" = postgresql ]; then export LEXI_DB_URL="$PG_URL" LEXI_DB_NEW=postgresql; fi
+          python -m pytest tests -q -p no:cacheprovider

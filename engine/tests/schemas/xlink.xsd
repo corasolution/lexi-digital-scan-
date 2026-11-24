@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- LOCAL STAND-IN, written for Lexi Digital Scan's tests: ALTO 4.4 imports
+     http://www.loc.gov/standards/xlink/xlink.xsd, which the build sandbox cannot reach. This file declares only
+     what ALTO uses — the attribute group xlink:simpleLink — with the XLink 1.1 (W3C) simple-link attributes.
+     Replace it with the real file wherever loc.gov is reachable. -->
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xlink="http://www.w3.org/1999/xlink"
+            targetNamespace="http://www.w3.org/1999/xlink" attributeFormDefault="qualified">
+  <xsd:attribute name="type" type="xsd:string" fixed="simple"/>
+  <xsd:attribute name="href" type="xsd:anyURI"/>
+  <xsd:attribute name="role" type="xsd:string"/>
+  <xsd:attribute name="arcrole" type="xsd:string"/>
+  <xsd:attribute name="title" type="xsd:string"/>
+  <xsd:attribute name="show">
+    <xsd:simpleType><xsd:restriction base="xsd:string">
+      <xsd:enumeration value="new"/><xsd:enumeration value="replace"/><xsd:enumeration value="embed"/>
+      <xsd:enumeration value="other"/><xsd:enumeration value="none"/>
+    </xsd:restriction></xsd:simpleType>
+  </xsd:attribute>
+  <xsd:attribute name="actuate">
+    <xsd:simpleType><xsd:restriction base="xsd:string">
+      <xsd:enumeration value="onLoad"/><xsd:enumeration value="onRequest"/><xsd:enumeration value="other"/>
+      <xsd:enumeration value="none"/>
+    </xsd:restriction></xsd:simpleType>
+  </xsd:attribute>
+  <xsd:attributeGroup name="simpleLink">
+    <xsd:attribute ref="xlink:type"/>
+    <xsd:attribute ref="xlink:href"/>
+    <xsd:attribute ref="xlink:role"/>
+    <xsd:attribute ref="xlink:arcrole"/>
+    <xsd:attribute ref="xlink:title"/>
+    <xsd:attribute ref="xlink:show"/>
+    <xsd:attribute ref="xlink:actuate"/>
+  </xsd:attributeGroup>
+</xsd:schema>

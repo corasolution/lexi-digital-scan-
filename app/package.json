@@ -1,0 +1,36 @@
+{
+  "name": "lexi-digital-scan",
+  "private": true,
+  "version": "1.31.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "tauri": "tauri",
+    "build:3d": "tauri build --config src-tauri/tauri.3d.conf.json",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "test:messages": "node scripts/test-messages.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/kantumruy-pro": "^5.3.0",
+    "@google/model-viewer": "^4.4.0",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2",
+    "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4",
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5",
+    "tailwindcss": "^4",
+    "typescript": "^5.6",
+    "vite": "^7"
+  }
+}

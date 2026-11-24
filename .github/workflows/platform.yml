@@ -1,0 +1,16 @@
+# Lexi platform Worker (AI service, account service, portal, crash reports). Written for GitHub Actions; not run here.
+name: platform
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: platform/lexi-ai-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm ci
+      - run: npm test                 # Node + D1 shim: the full flows, with a movable clock and stand-in ABA
+      - run: npm run test:workerd     # the same Worker in Cloudflare's runtime (workerd) with a local D1 (v1.31)

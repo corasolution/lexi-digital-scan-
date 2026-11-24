@@ -1,0 +1,22 @@
+opencv-contrib-python-headless>=4.10  # contrib: mcc colour-chart detector
+numpy>=1.26
+pillow>=10.4
+pillow-heif>=0.18
+rawpy>=0.21  # camera RAW / DNG masters (MIT; bundles LibRaw, LGPL-2.1 / CDDL-1.0)
+pypdfium2>=4.30
+pikepdf>=9.0
+img2pdf>=0.5
+qrcode>=7.4
+pymarc>=5.2
+rdflib>=7.0
+onnx>=1.16
+onnxruntime>=1.18
+cryptography>=42  # station CA for the phone's HTTPS live camera (Apache-2.0 / BSD)
+# 3D objects
+trimesh>=4.4
+scipy>=1.13
+networkx>=3.2
+fast_simplification>=0.2.0
+rtree>=1.2  # trimesh proximity queries (MIT)
+scikit-image>=0.22  # 3D preview surface (marching cubes), BSD — replaces pymeshlab (GPL)
+pycolmap>=3.10

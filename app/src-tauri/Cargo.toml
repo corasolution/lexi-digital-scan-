@@ -1,0 +1,33 @@
+[package]
+name = "lexi-digital-scan"
+version = "1.31.0"
+description = "Lexi Digital Scan — digitize photos, books and maps for Lexi eLibrary"
+authors = ["Lexi Core Co., Ltd."]
+edition = "2021"
+
+[lib]
+name = "lexi_scan_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+url = "2"
+tauri-plugin-process = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time", "fs", "io-util", "rt", "macros"] }
+# Lexi Hub client (hub.rs): the same reqwest/rustls(ring) the updater already uses
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio-util = { version = "0.7", features = ["io"] }
+futures-util = "0.3"
+sha2 = "0.10"
+hex = "0.4"
+percent-encoding = "2"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }

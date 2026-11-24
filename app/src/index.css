@@ -1,0 +1,36 @@
+@import "tailwindcss";
+/* fonts are bundled (offline scan stations): Inter + Kantumruy Pro (Khmer + Latin subsets) */
+@import "@fontsource-variable/inter";
+@import "@fontsource/kantumruy-pro/400.css";
+@import "@fontsource/kantumruy-pro/500.css";
+@import "@fontsource/kantumruy-pro/600.css";
+@import "@fontsource/kantumruy-pro/700.css";
+
+@theme {
+  --font-sans: "Inter Variable", "Inter", "Kantumruy Pro", system-ui, sans-serif;
+  --font-khmer: "Kantumruy Pro", "Khmer OS Siemreap", serif;
+  --color-ink: #141821;
+  --color-ink-2: #252b38;
+  --color-ink-3: #3a4150;
+  --color-muted: #586173;
+  --color-line: #e1e4ea;
+  --color-paper: #f4f5f7;
+  --color-accent: #1e4fb8;
+  --color-accent-dark: #163c8c;
+  --color-accent-soft: #e8effc;
+  --color-orig: #8a4b00;
+  --color-orig-soft: #fff4e5;
+  --color-ok: #1c6b3e;
+  --color-ok-soft: #e6f4ec;
+  --color-bad: #a12828;
+  --color-bad-soft: #fce8e8;
+}
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* Khmer UI: Kantumruy Pro first, a little more line height for stacked vowels/subscripts */
+html[lang="km"] body { font-family: "Kantumruy Pro", "Inter Variable", system-ui, sans-serif; line-height: 1.6; }
