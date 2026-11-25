@@ -385,6 +385,81 @@ def test_apple_object_capture(rpc, fx3d):
     assert any(f["role"] == "model" and f["extra"].get("access") for f in v["derivatives"] + v["pages"])  # GLB for viewing
 
 
+def _page_scenes():
+    """Drawn stand-ins for the real shots that broke the capture-time crop (25 Nov 2026), with their true
+    corners: a white cover on a light desk under a white lamp as white as the cover (+ its cables), a blue
+    picture cover on brown wood half on a wallet with strong diagonals in its picture, a page on a dark mat,
+    and a desk with no page (must not be cropped)."""
+    import cv2
+    rng = np.random.default_rng(3)
+
+    def put(dst, src, quad):
+        h, w = src.shape[:2]
+        m = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), np.float32(quad))
+        warped = cv2.warpPerspective(src, m, dst.shape[1::-1])
+        mask = cv2.warpPerspective(np.full((h, w), 255, np.uint8), m, dst.shape[1::-1])
+        dst[mask > 0] = warped[mask > 0]
+
+    def wood(h, w, base):
+        g = 14 * np.sin(np.arange(h)[:, None] / 7.0 + 3 * np.sin(np.arange(w)[None, :] / 90.0))
+        return np.clip(np.zeros((h, w, 3)) + base + g[..., None] + rng.normal(0, 6, (h, w, 3)), 0, 255).astype(np.uint8)
+
+    white = wood(1600, 1200, (150, 175, 200))
+    cover = np.full((900, 640, 3), 238, np.uint8)
+    cv2.putText(cover, "BEING", (80, 180), cv2.FONT_HERSHEY_DUPLEX, 4, (120, 60, 40), 10)
+    cv2.ellipse(cover, (320, 600), (120, 160), 0, 0, 360, (60, 80, 200), -1)
+    q_white = [[220, 230], [1010, 210], [1040, 1430], [180, 1400]]
+    put(white, cover, q_white)
+    cv2.circle(white, (700, 120), 230, (238, 238, 238), -1)
+    for k in range(3):
+        cv2.line(white, (0, 160 + 30 * k), (500, 60 + 25 * k), (40, 40, 45), 8)
+
+    pic = wood(1600, 1200, (80, 120, 165))
+    cv2.rectangle(pic, (0, 0), (520, 1300), (95, 110, 125), -1)
+    art = np.zeros((1000, 900, 3), np.uint8)
+    art[:] = (170, 90, 40)
+    for k in range(9):
+        cv2.line(art, (0, 200 + 90 * k), (900, 900 + 40 * k), (40 + 20 * k, 200, 230), 22)
+    cv2.rectangle(art, (520, 150), (880, 700), (40, 70, 120), -1)
+    q_pic = [[150, 330], [1000, 290], [1080, 1250], [110, 1230]]
+    put(pic, art, q_pic)
+
+    mat = np.clip(np.zeros((1500, 1200, 3)) + 45 + rng.normal(0, 4, (1500, 1200, 3)), 0, 255).astype(np.uint8)
+    paper = np.full((1100, 800, 3), (225, 232, 236), np.uint8)
+    for k in range(18):
+        cv2.line(paper, (70, 90 + 50 * k), (700, 90 + 50 * k), (60, 60, 60), 4)
+    q_mat = [[230, 160], [1000, 190], [980, 1350], [200, 1320]]
+    put(mat, paper, q_mat)
+
+    empty = wood(1200, 1600, (80, 120, 165))
+    cv2.circle(empty, (800, 600), 300, (60, 90, 140), -1)
+    return [("white cover under a white lamp", white, q_white), ("picture cover on wood", pic, q_pic),
+            ("page on a dark mat", mat, q_mat), ("no page", empty, None)]
+
+
+def test_capture_crop_finds_the_page_in_hard_scenes(rpc, tmp_path):
+    """Capture-time crop (ops.auto_crop → enhance.detect_page supported_only): corners within 1 % of the
+    true ones in scenes that once failed — the lamp case (outline took the lamp in), the picture cover
+    (outline followed lines inside the picture) — and no crop at all when there is no page."""
+    import cv2
+    it = rpc.call("item.create", type="book", title="Crop regression")
+    for k, (name, img, truth) in enumerate(_page_scenes(), start=1):
+        p = tmp_path / f"scene{k}.jpg"
+        cv2.imwrite(str(p), img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        rpc.call("scan.capture", id=it["id"], path=str(p), source="phone")
+        page = rpc.call("item.get", id=it["id"])["versions"][0]["pages"][k - 1]
+        crop = page["extra"].get("crop")
+        if truth is None:
+            assert crop is None and page["display_path"] == page["full_path"], name
+            continue
+        assert crop, f"{name}: no crop"
+        h, w = img.shape[:2]
+        got = np.array(crop["corners"]) * [w, h]
+        err = np.max(np.linalg.norm(got - np.array(truth, float), axis=1)) / max(h, w)
+        assert err < 0.01, f"{name}: corners off by {err:.3f} of the image"
+        assert "/cropped/" in page["display_path"]
+
+
 def test_finger_removal_new_version(rpc, tmp_path):
     """Fingers holding a page at its edge are found (skin coming in from the edge, not skin-like print
     inside the page), filled in a NEW "Fingers removed" version; the source stays as it was."""

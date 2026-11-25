@@ -153,6 +153,8 @@ def _line_quads(edges: np.ndarray, min_area: float) -> list[np.ndarray]:
 
 
 GRABCUT_IOU_MIN = 0.8  # a candidate must cover the same area as the colour region (intersection / union)
+GRABCUT_IOU_TIE = 0.03  # overlaps this close count as equal…
+GRABCUT_EDGE_MARGIN = 0.03  # …and a rival wins only with CLEARLY better edges (a crease just inside the top edge must not)
 
 
 def _angles_ok(q: np.ndarray, lo: float = 55, hi: float = 125) -> bool:
@@ -213,6 +215,7 @@ def _best_supported_quad(gray: np.ndarray, extra: list[np.ndarray], min_area_rat
         if g is not None:
             cands.append(order_quad(g))
         fga = cv2.countNonZero(fg)
+        scored = []
         for q in cands:
             if not _angles_ok(q):
                 continue
@@ -220,11 +223,16 @@ def _best_supported_quad(gray: np.ndarray, extra: list[np.ndarray], min_area_rat
             cv2.fillConvexPoly(qm, q.astype(np.int32), 255)
             inter = cv2.countNonZero(cv2.bitwise_and(qm, fg))
             iou = inter / (cv2.countNonZero(qm) + fga - inter + 1e-9)
-            if iou < GRABCUT_IOU_MIN:
-                continue
-            score = iou * (0.75 + 0.25 * float(np.mean(_side_support(q, dist))))
-            if best is None or score > best[0]:
-                best = (score, q)
+            if iou >= GRABCUT_IOU_MIN:
+                sides = _side_support(q, dist)
+                scored.append((iou, (float(np.mean(sides)) + min(sides)) / 2, q))
+        if scored:
+            # best overlap, unless a near-equal one (within GRABCUT_IOU_TIE) has clearly better edges. A white
+            # lamp as white as the cover joins the colour region, so the outline that takes it in overlaps
+            # a little MORE; its top side runs across the desk, though, so it loses on edges (25 Nov 2026).
+            first = max(scored, key=lambda r: r[0])
+            rivals = [r for r in scored if r[0] >= first[0] - GRABCUT_IOU_TIE and r[1] >= first[1] + GRABCUT_EDGE_MARGIN]
+            best = (0.0, (max(rivals, key=lambda r: r[1]) if rivals else first)[2])
         if best is not None:
             return best[1]
     for q in sorted(cands, key=cv2.contourArea, reverse=True):
