@@ -1721,7 +1721,16 @@ class Engine:
             self.event("phone.capture", data)
             return {"seq": data["seq"]}
 
+        seen_ev = [0.0]
+
+        def seen(live: bool) -> None:
+            """A phone has the page open: tell the desktop (throttled), so it can say "Phone connected"."""
+            if time.time() - seen_ev[0] > 3:
+                seen_ev[0] = time.time()
+                self.event("phone.seen", {"at": seen_ev[0], "live": live})
+
         def info(s: PhoneSession) -> dict:
+            seen(False)
             title, pages = "Inbox", s.count
             if agent:
                 i = self.agent_info.get(s.item_id) or {}
@@ -1739,6 +1748,7 @@ class Engine:
             """Live mode: the phone sends a small frame ~2×/s → page outline + sharpness; the desktop
             Scan screen gets the same frame (throttled) so staff can watch the phone's view."""
             import base64 as _b64
+            seen(True)
             d = ops.detect(_b64.b64encode(jpeg).decode())
             if time.time() - last_ev[0] > 0.4:
                 last_ev[0] = time.time()

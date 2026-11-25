@@ -436,10 +436,15 @@ function TetherCamera({ itemId, lastPage, onCaptured }: { itemId: string; lastPa
 
 function PhoneCamera({ itemId, profile, port, onCaptured }: { itemId: string; profile: Profile; port?: number; onCaptured: () => void }) {
   const [session, setSession] = useState<PhoneSession | null>(null);
-  const [last, setLast] = useState<{ thumb: string; seq: number } | null>(null);
+  const [recent, setRecent] = useState<{ thumb: string; seq: number }[]>([]); // the last 6, newest first
+  const [received, setReceived] = useState(0);
   const [live, setLive] = useState<{ frame: string; corners: number[][] | null; blurry: boolean; at: number } | null>(null);
+  const [seen, setSeen] = useState<{ at: number; live: boolean } | null>(null);
   const [mode, setMode] = useState<"basic" | "live">("basic");
+  const [certOs, setCertOs] = useState<"android" | "iphone">("android");
+  const [copied, setCopied] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [, tick] = useState(0);
 
   useEffect(() => {
     let stop = false;
@@ -448,14 +453,19 @@ function PhoneCamera({ itemId, profile, port, onCaptured }: { itemId: string; pr
       .catch((e) => setErr(String(e?.message ?? e)));
     const off = onEngineEvent((ev) => {
       if (ev.event === "phone.capture" && ev.data.item_id === itemId) {
-        setLast({ thumb: ev.data.thumb, seq: ev.data.seq });
+        setRecent((r) => [{ thumb: ev.data.thumb, seq: ev.data.seq }, ...r].slice(0, 6));
+        setReceived((n) => n + 1);
+        setSeen({ at: Date.now(), live: false });
         onCaptured();
       }
       if (ev.event === "phone.preview") setLive({ ...ev.data, at: Date.now() });
+      if (ev.event === "phone.seen") setSeen({ at: Date.now(), live: !!ev.data.live });
     });
+    const t = setInterval(() => tick((n) => n + 1), 2000); // "connected" and "live" fade out on their own
     return () => {
       stop = true;
       off();
+      clearInterval(t);
       void call("phone.stop").catch(() => {});
     };
   }, [itemId]);
@@ -464,85 +474,139 @@ function PhoneCamera({ itemId, profile, port, onCaptured }: { itemId: string; pr
     if (session) void call("phone.bind", { id: itemId, profile });
   }, [profile]);
 
+  const now = Date.now();
+  const connected = !!seen && now - seen.at < 10_000;
+  const liveFresh = !!live && now - live.at < 3000;
+  const showLive = mode === "live" && !!session?.live_url;
+  const url = showLive ? session!.live_url! : session?.url ?? "";
+  const copy = () => { void navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); };
+  const latest = recent[0];
+
   return (
-    <div className="flex w-full max-w-[820px] flex-wrap items-start justify-center gap-6">
-      <div className="flex w-[340px] flex-col items-center gap-3 rounded-2xl bg-white p-6 text-ink">
-        <span className="self-start text-base font-bold">{tr("Pair your phone")}</span>
-        <span className="self-start text-[13px] leading-relaxed text-[#4A5263]">
-          {tr("Scan this code with the phone camera. Phone and computer must be on the same Wi-Fi. Nothing to install.")}
-          <br />
-          <span className="font-khmer">ស្កេនកូដនេះដោយកាមេរ៉ាទូរស័ព្ទ</span>
-        </span>
+    <div className="grid w-full max-w-[880px] grid-cols-1 items-start gap-5 md:grid-cols-[380px_1fr]">
+      <section aria-label={tr("Connect a phone")} className="flex flex-col gap-4 rounded-2xl bg-white p-6 text-ink shadow-[0_10px_40px_rgba(0,0,0,.25)]">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#EAF0FC] text-accent">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></svg>
+          </span>
+          <div className="mr-auto">
+            <span className="block text-base font-bold">{tr("Connect a phone")}</span>
+            <span className="text-xs text-muted">{tr("Nothing to install — the phone's browser is enough.")}</span>
+          </div>
+        </div>
+        <div role="status" className={`flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-semibold ${connected ? "bg-[#E7F6EE] text-[#1D7A47]" : "bg-[#F1F3F6] text-[#4A5263]"}`}>
+          <span className={`h-2.5 w-2.5 rounded-full ${connected ? "bg-[#2FB36B]" : "animate-pulse bg-[#9AA3B2]"}`} />
+          {connected ? (seen!.live ? tr("Phone connected · live camera") : tr("Phone connected")) : tr("Waiting for the phone…")}
+        </div>
         {err ? (
-          <p className="text-sm text-bad">{err}</p>
+          <p className="text-sm text-bad">{trMsg(err)}</p>
         ) : session ? (
           <>
             {session.live_url && (
-              <div className="flex self-stretch rounded-lg bg-[#F1F3F6] p-1 text-[13px]" role="tablist">
+              <div className="flex rounded-xl bg-[#F1F3F6] p-1 text-[13px]" role="tablist" aria-label={tr("Camera on the phone")}>
                 {(["basic", "live"] as const).map((m) => (
-                  <button key={m} role="tab" aria-selected={mode === m} className={`h-8 flex-1 rounded-md ${mode === m ? "bg-white font-semibold shadow-sm" : "text-muted"}`} onClick={() => setMode(m)}>
+                  <button key={m} role="tab" aria-selected={mode === m} className={`h-9 flex-1 rounded-lg transition ${mode === m ? "bg-white font-semibold shadow-sm" : "text-muted"}`} onClick={() => setMode(m)}>
                     {m === "basic" ? tr("Camera app") : tr("Live camera")}
                   </button>
                 ))}
               </div>
             )}
-            {mode === "live" && session.live_url ? (
-              <>
-                <div role="img" aria-label={tr("Live camera QR code")} className="h-[200px] w-[200px] [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: session.live_qr_svg! }} />
-                <code className="rounded-md bg-[#F1F3F6] px-2.5 py-1.5 text-[12px] break-all">{session.live_url}</code>
-                <details className="self-stretch text-xs text-[#4A5263]">
-                  <summary className="cursor-pointer font-semibold">{tr("First time on this phone: install the station certificate")}</summary>
-                  <div className="mt-2 flex flex-col items-center gap-2">
-                    <div role="img" aria-label={tr("Certificate QR code")} className="h-[140px] w-[140px] [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: session.ca_qr_svg! }} />
-                    <span>{tr("Android: open it, name it “Lexi Scan”, use for VPN and apps / Wi-Fi → then Settings → Security → Encryption & credentials → Install a certificate → CA certificate.")}</span>
-                    <span>{tr("iPhone: open it → Allow → Settings → Profile Downloaded → Install; then Settings → General → About → Certificate Trust Settings → turn on “Lexi Digital Scan station CA”.")}</span>
-                    <span className="break-all font-mono text-[10px] text-muted">SHA-256 {session.ca_sha256}</span>
-                    <span>{tr("This certificate only works for local network addresses — it cannot be used for any website.")}</span>
+            <div className="relative mx-auto p-3">
+              {["left-0 top-0 border-l-[3px] border-t-[3px] rounded-tl-lg", "right-0 top-0 border-r-[3px] border-t-[3px] rounded-tr-lg", "bottom-0 left-0 border-b-[3px] border-l-[3px] rounded-bl-lg", "bottom-0 right-0 border-b-[3px] border-r-[3px] rounded-br-lg"].map((c) => (
+                <span key={c} aria-hidden="true" className={`absolute h-7 w-7 border-accent ${c}`} />
+              ))}
+              <div role="img" aria-label={showLive ? tr("Live camera QR code") : tr("Pairing QR code")} className="h-[208px] w-[208px] [&>svg]:h-full [&>svg]:w-full"
+                dangerouslySetInnerHTML={{ __html: showLive ? session.live_qr_svg! : session.qr_svg }} />
+            </div>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-lg bg-[#F1F3F6] px-2.5 py-2 text-[12px]" title={url}>{url}</code>
+              <Button variant="secondary" className="!h-9 shrink-0" onClick={copy}>{copied ? tr("Copied") : tr("Copy")}</Button>
+            </div>
+            <ol className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] text-[#4A5263]">
+              {[tr("Join the same Wi-Fi as this computer."), tr("Scan the code with the phone's camera."), showLive ? tr("Allow the camera — the phone shoots by itself when the page is steady.") : tr("Take photos — each one arrives here as a new page.")].map((t, i) => (
+                <li key={i} className="flex items-start gap-2.5">
+                  <span className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-bold text-white">{i + 1}</span>
+                  <span>{t}</span>
+                </li>
+              ))}
+            </ol>
+            {showLive && (
+              <details className="rounded-xl border border-line p-3 text-xs text-[#4A5263]">
+                <summary className="cursor-pointer font-semibold text-ink">{tr("First time on this phone: install the station certificate")}</summary>
+                <div className="mt-3 flex flex-col gap-3">
+                  <div className="flex rounded-lg bg-[#F1F3F6] p-1" role="tablist" aria-label={tr("Phone type")}>
+                    {(["android", "iphone"] as const).map((o) => (
+                      <button key={o} role="tab" aria-selected={certOs === o} className={`h-8 flex-1 rounded-md ${certOs === o ? "bg-white font-semibold shadow-sm" : "text-muted"}`} onClick={() => setCertOs(o)}>
+                        {o === "android" ? "Android" : "iPhone"}
+                      </button>
+                    ))}
                   </div>
-                </details>
-              </>
-            ) : (
-              <>
-                <div role="img" aria-label={tr("Pairing QR code")} className="h-[220px] w-[220px] [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: session.qr_svg }} />
-                <code className="rounded-md bg-[#F1F3F6] px-2.5 py-1.5 text-[13px] break-all">{session.url}</code>
-              </>
+                  <div className="flex items-start gap-3">
+                    <div role="img" aria-label={tr("Certificate QR code")} className="h-[112px] w-[112px] shrink-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: session.ca_qr_svg! }} />
+                    <span className="leading-relaxed">{certOs === "android"
+                      ? tr("Android: open it, name it “Lexi Scan”, use for VPN and apps / Wi-Fi → then Settings → Security → Encryption & credentials → Install a certificate → CA certificate.")
+                      : tr("iPhone: open it → Allow → Settings → Profile Downloaded → Install; then Settings → General → About → Certificate Trust Settings → turn on “Lexi Digital Scan station CA”.")}</span>
+                  </div>
+                  <span>{tr("This certificate only works for local network addresses — it cannot be used for any website.")}</span>
+                  <span className="break-all font-mono text-[10px] text-muted">SHA-256 {session.ca_sha256}</span>
+                </div>
+              </details>
             )}
-            <span className="self-start text-xs text-muted">
+            <span className="text-[11.5px] leading-relaxed text-muted">
               {tr("If the phone can't open it, allow Lexi Digital Scan through the firewall for private networks (port")}{" "}{session.port}{session.https_port ? `, ${session.https_port}` : ""}).
+              {session.live_error && <> {trMsg(session.live_error)}</>}
             </span>
-            {session.live_error && <span className="self-start text-xs text-muted">{trMsg(session.live_error)}</span>}
           </>
         ) : (
-          <div className="h-[220px] w-[220px] animate-pulse rounded-lg bg-[#EEF0F3]" />
+          <div className="mx-auto h-[232px] w-[232px] animate-pulse rounded-xl bg-[#EEF0F3]" />
         )}
-      </div>
-      <div className="flex w-[340px] flex-col gap-3 rounded-2xl bg-[#1B202B] p-6">
-        {live && Date.now() - live.at < 3000 && (
-          <div className="relative">
-            <span className="mb-1 block font-semibold">{tr("Phone view (live)")}</span>
-            <img src={live.frame} alt={tr("What the phone camera sees")} className="w-full rounded-lg" />
-            {live.corners && (
-              <svg className="pointer-events-none absolute inset-x-0 bottom-0 top-6 h-[calc(100%-24px)] w-full" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
-                <polygon points={live.corners.map((c) => c.join(",")).join(" ")} fill="rgba(30,79,184,.15)" stroke={live.blurry ? "#E5484D" : "#4C8DFF"} strokeWidth={0.006} />
-              </svg>
-            )}
-          </div>
-        )}
-        <span className="font-semibold">{tr("Latest from phone")}</span>
-        {last ? (
-          <>
-            <img src={last.thumb} alt={tr("Page {v0} from phone", { v0: last.seq })} className="w-full rounded-lg" />
-            <span className="text-sm text-[#9FE3B5]">{tr("Page")}{" "}{last.seq}{" "}{tr("received")}</span>
-          </>
-        ) : (
-          <div className="flex h-[260px] items-center justify-center rounded-lg border-2 border-dashed border-[#3A4150] text-center text-sm text-[#8F98A8]">
-            {tr("Waiting for the first photo…")}
+      </section>
+
+      <section aria-label={tr("From the phone")} className="flex min-w-0 flex-col gap-3 rounded-2xl bg-[#1B202B] p-5">
+        <div className="flex items-center gap-2">
+          <span className="mr-auto font-semibold">{liveFresh ? tr("Phone view (live)") : tr("From the phone")}</span>
+          {liveFresh && <span className="flex items-center gap-1.5 rounded-full bg-[#A12828] px-2.5 py-0.5 text-[11px] font-bold"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />LIVE</span>}
+          {received > 0 && <span className="rounded-full bg-[#2A3140] px-2.5 py-0.5 text-xs text-[#C9CFDA]">{tr("{v0} received", { v0: received })}</span>}
+        </div>
+        <div className="relative flex min-h-[340px] items-center justify-center overflow-hidden rounded-xl bg-[#11151C]">
+          {liveFresh ? (
+            <div className="relative">
+              <img src={live!.frame} alt={tr("What the phone camera sees")} className="block max-h-[420px] w-full" />
+              {live!.corners && (
+                <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+                  <polygon points={live!.corners.map((c) => c.join(",")).join(" ")} fill={live!.blurry ? "rgba(224,163,58,.14)" : "rgba(76,141,255,.15)"} stroke={live!.blurry ? "#E0A33A" : "#4C8DFF"} strokeWidth={0.006} />
+                </svg>
+              )}
+            </div>
+          ) : latest ? (
+            <>
+              <img src={latest.thumb} alt={tr("Page {v0} from phone", { v0: latest.seq })} className="block max-h-[420px] max-w-full" />
+              <span className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-lg bg-[#0F1218]/85 px-2.5 py-1 text-sm text-[#9FE3B5]">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+                {tr("Page {v0} received", { v0: latest.seq })}
+              </span>
+            </>
+          ) : (
+            <div className="flex flex-col items-center gap-3 p-6 text-center text-sm text-[#8F98A8]">
+              <svg width="72" height="72" viewBox="0 0 72 72" fill="none" aria-hidden="true"><rect x="22" y="6" width="28" height="52" rx="6" stroke="#4C8DFF" strokeWidth="2.5" /><path d="M32 52h8" stroke="#4C8DFF" strokeWidth="2.5" strokeLinecap="round" /><path d="M8 40c6 6 14 6 14 6M64 40c-6 6-14 6-14 6" stroke="#3A4150" strokeWidth="2.5" strokeLinecap="round" /><circle cx="36" cy="28" r="7" stroke="#5B6477" strokeWidth="2.5" /></svg>
+              {tr("Waiting for the first photo…")}
+            </div>
+          )}
+        </div>
+        {recent.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto" aria-label={tr("Recent photos from the phone")}>
+            {recent.map((r) => (
+              <div key={r.seq} className="relative h-[76px] w-[58px] shrink-0 overflow-hidden rounded-lg border border-[#2C3342]">
+                <img src={r.thumb} alt={tr("Page {v0} from phone", { v0: r.seq })} className="h-full w-full object-cover" />
+                <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 text-[10px] font-bold">{r.seq}</span>
+              </div>
+            ))}
           </div>
         )}
         <span className="text-xs leading-relaxed text-[#A3ABBA]">
           {tr("Photos arrive at full camera resolution. Lay the page flat and avoid shadows from the phone. On iPhone, set Camera → Formats → Most Compatible.")}
         </span>
-      </div>
+      </section>
     </div>
   );
 }

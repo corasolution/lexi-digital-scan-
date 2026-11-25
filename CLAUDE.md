@@ -322,7 +322,7 @@ Events: `{"event":"progress","data":{"job":7,"done":3,"total":9,"msg":"OCR page 
 | export.validate / export.run | ids[], dest_dir?, version="latest", include_*, pdfa?, prefer_ai?, formats?, org_code?, base_url?, records_only?, iiif_tiles=auto\|all\|none (v1.8) | see §6; "latest" = latest non-AI version |
 | records.preview | id, format=marc\|bibframe, org_code?, base_url? | MARC mnemonic (=245  10$a…) or BIBFRAME Turtle for the Record tab |
 | records.export | ids[], dest, format=mrc\|marcxml\|bibframe\|jsonld, org_code?, base_url? | one catalogue file, no package |
-| phone.start / phone.bind / phone.stop | id?, port=8790, profile | returns url + qr_svg |
+| phone.start / phone.bind / phone.stop | id?, port=8790, profile | returns url + qr_svg (+ `last_seen`); event `phone.seen` {at, live} (≤ every 3 s) while a phone has the basic page (state poll) or the live page (preview frames) open — the Scan screen's "Phone connected" line |
 | ocr.models | — | installed (lang, variant, bytes), available, folder, writable |
 | ocr.install_model | lang, variant=best, url? | downloads → validates by LOADING it in tesseract → atomic replace |
 | ocr.remove_model | lang | khm/eng/osd can't be removed |
@@ -435,6 +435,7 @@ Verified on synthetic captures: angled + shadowed phone photo of a Khmer/English
 
 - OCR: the engine runs `LEXI_TESSERACT` (bundled) or `tesseract` on PATH, always with `--tessdata-dir LEXI_TESSDATA` (app-data folder, seeded from `resources/tesseract/tessdata` or the system tessdata). **That folder must also contain `configs/` and `pdf.ttf`**, or `pdf hocr` output silently disappears; `ocrmodels.ensure_seeded` copies them. Linux .deb depends on `tesseract-ocr` + `tesseract-ocr-khm` instead of bundling.
 - The Rust side spawns the sidecar lazily on the first call.
+- Phone pages (`phone.py` `PAGE` / `LIVE_PAGE`, redesigned 25 Nov 2026, screenshots 115–120): self-contained HTML (no network fonts/scripts), one language at a time (ខ្មែរ / EN switch, `navigator.language`, localStorage `lds-phone-lang`; their Khmer is a draft — add it to the terminology review), basic page = ordered upload queue with XHR progress + tap-to-retry, live page = outline fitted to the letter-boxed video (`placeOverlay`), steadiness ring, torch + Wake Lock when available. Keep `capture="environment"`, `getUserMedia` and the cue ទំព័របន្ទាប់ (tests check them). The pages are Python strings: write them without backslashes.
 - Phone pairing needs the same Wi-Fi and the desktop firewall to allow inbound TCP 8790 on private networks. On Windows, add a firewall rule in the installer. The basic phone link has no TLS (the live-camera link is HTTPS with the station CA); the random token in the URL is the only auth, and the session dies on `phone.stop` or app exit. Never expose it beyond the LAN.
 - iPhone HEIC is accepted (pillow-heif); the original HEIC is kept and a JPEG display copy is made.
 - WebKitGTK on Linux needs `WEBKIT_DISABLE_DMABUF_RENDERER=1` on some GPUs. Camera permission on Linux WebKit may need a permission-request handler (see Next).

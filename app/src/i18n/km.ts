@@ -1257,5 +1257,22 @@ const km: Record<string, string> = {
   "Creates a new “Fingers removed” version: the skin inside each box is filled from the page around it (a box with no skin is filled whole). The original stays untouched. What a finger covered cannot be recovered — re-shoot pages where it hides text.": "បង្កើតកំណែ «លុបម្រាមដៃ» ថ្មី៖ ស្បែកក្នុងប្រអប់នីមួយៗត្រូវបានបំពេញពីផ្ទៃទំព័រជុំវិញ (ប្រអប់ដែលគ្មានស្បែក ត្រូវបំពេញទាំងមូល)។ ច្បាប់ដើមនៅដដែល។ អ្វីដែលម្រាមដៃបាំង មិនអាចយកមកវិញបានទេ — ថតទំព័រនោះម្តងទៀត បើវាបាំងអក្សរ។",
   "Removing fingers…": "កំពុងលុបម្រាមដៃ…",
   "Create version without fingers": "បង្កើតកំណែគ្មានម្រាមដៃ",
+  // phone over Wi-Fi panel (redesign 25 Nov 2026) — draft, for the terminology review
+  "Connect a phone": "ភ្ជាប់ទូរស័ព្ទ",
+  "Nothing to install — the phone's browser is enough.": "មិនបាច់ដំឡើងអ្វីទេ — កម្មវិធីរុករករបស់ទូរស័ព្ទគឺគ្រប់គ្រាន់។",
+  "Phone connected · live camera": "ទូរស័ព្ទបានភ្ជាប់ · កាមេរ៉ាផ្ទាល់",
+  "Phone connected": "ទូរស័ព្ទបានភ្ជាប់",
+  "Waiting for the phone…": "កំពុងរង់ចាំទូរស័ព្ទ…",
+  "Camera on the phone": "កាមេរ៉ាលើទូរស័ព្ទ",
+  "Copied": "បានចម្លង",
+  "Join the same Wi-Fi as this computer.": "ភ្ជាប់ Wi-Fi តែមួយជាមួយកុំព្យូទ័រនេះ។",
+  "Scan the code with the phone's camera.": "ស្កេនកូដដោយកាមេរ៉ាទូរស័ព្ទ។",
+  "Allow the camera — the phone shoots by itself when the page is steady.": "អនុញ្ញាតកាមេរ៉ា — ទូរស័ព្ទថតដោយខ្លួនឯង ពេលទំព័រនៅនឹង។",
+  "Take photos — each one arrives here as a new page.": "ថតរូប — រូបនីមួយៗមកដល់ទីនេះជាទំព័រថ្មី។",
+  "Phone type": "ប្រភេទទូរស័ព្ទ",
+  "From the phone": "ពីទូរស័ព្ទ",
+  "{v0} received": "បានទទួល {v0}",
+  "Page {v0} received": "បានទទួលទំព័រ {v0}",
+  "Recent photos from the phone": "រូបថតថ្មីៗពីទូរស័ព្ទ",
 };
 export default km;

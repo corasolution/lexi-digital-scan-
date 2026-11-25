@@ -172,7 +172,12 @@ def test_phone_upload(rpc):
     assert s["qr_svg"].startswith("<?xml") or "<svg" in s["qr_svg"]
     local = s["url"].replace(s["ip"], "127.0.0.1")
     html = urllib.request.urlopen(local).read().decode()
-    assert "capture=\"environment\"" in html
+    assert "capture=\"environment\"" in html and "lds-phone-lang" in html  # native camera + ខ្មែរ/EN switch
+    st = json.loads(urllib.request.urlopen(local + "/state").read())
+    assert st["title"] == "Phone test" and st["pages"] == 0
+    time.sleep(0.2)
+    rpc.call("engine.info")  # drain events
+    assert any(e["event"] == "phone.seen" and e["data"]["live"] is False for e in rpc.events)  # desktop: "Phone connected"
     data = (FIX / "book_page_phone.jpg").read_bytes()
     req = urllib.request.Request(local + "/upload", data=data, method="POST",
                                  headers={"Content-Type": "image/jpeg"})

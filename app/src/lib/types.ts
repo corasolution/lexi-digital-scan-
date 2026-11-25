@@ -93,7 +93,7 @@ export interface ItemSummary extends Omit<Item, "versions"> {
 }
 
 export interface EngineEvent {
-  event: "ready" | "progress" | "phone.capture" | "phone.preview" | "engine.exit" | "job.update"
+  event: "ready" | "progress" | "phone.capture" | "phone.preview" | "phone.seen" | "engine.exit" | "job.update"
     | "agent.capture" | "hub.connected" | "hub.disconnected" | "hub.gap" | "hub.capture_pending" | "hub.capture_sent" | "hub.provisional_synced"
     | "authority.sync" | "lease.update" | "licence.update" | "ai.batch" | "stats.monthly_report";
   data: any;
