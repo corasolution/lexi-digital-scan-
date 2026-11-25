@@ -25,6 +25,28 @@ fi
 [[ -z "${LEXI_LICENCE_PUBKEY:-}" ]] && echo "note: no LEXI_LICENCE_PUBKEY — this sidecar runs Free only" >&2
 printf '# written by scripts/build-engine.sh — do not edit\nPUBKEY = "%s"\n' "${LEXI_LICENCE_PUBKEY:-}" > lexi_engine/_licence_key.py
 trap 'rm -f "$ROOT/engine/lexi_engine/_licence_key.py"' EXIT
+# macOS: Pillow's Khmer shaping (raqm) needs FriBiDi at run time and the Pillow wheel does not ship it.
+# Bundle a copy renamed to the install name Pillow dlopen()s ("libfribidi.dylib", re-signed ad hoc);
+# lexi_engine/__init__.py loads it before Pillow does. Without it labels + reports draw broken Khmer.
+EXTRA=()
+if [[ "$(uname)" == "Darwin" ]]; then
+  FB=""
+  for c in "${LEXI_FRIBIDI:-}" "$(brew --prefix fribidi 2>/dev/null)/lib/libfribidi.0.dylib" \
+           "$HOME/.local/share/lexi-tesseract/lib/libfribidi.0.dylib" /opt/homebrew/lib/libfribidi.0.dylib /usr/local/lib/libfribidi.0.dylib; do
+    [[ -n "$c" && -f "$c" ]] && { FB="$c"; break; }
+  done
+  if [[ -n "$FB" ]]; then
+    mkdir -p build-extra && cp "$FB" build-extra/libfribidi.dylib && chmod u+w build-extra/libfribidi.dylib
+    install_name_tool -id libfribidi.dylib build-extra/libfribidi.dylib 2>/dev/null
+    codesign -f -s - build-extra/libfribidi.dylib >/dev/null 2>&1 || true
+    EXTRA+=(--add-binary build-extra/libfribidi.dylib:.)
+    echo "FriBiDi for Khmer shaping: $FB" >&2
+  elif [[ "${LEXI_RELEASE:-0}" == "1" ]]; then
+    echo "FAIL: no libfribidi found (brew install fribidi, or LEXI_FRIBIDI=<path>) — Khmer would render broken" >&2; exit 1
+  else
+    echo "warning: no libfribidi — this sidecar draws Khmer labels/reports unshaped" >&2
+  fi
+fi
 ARGS=(--noconfirm --clean --onefile --name lexi-engine --collect-all pypdfium2 --collect-submodules qrcode
       --collect-all pillow_heif --collect-all rawpy --collect-all onnxruntime --collect-all rdflib --copy-metadata rdflib --collect-submodules pymarc --hidden-import pikepdf._core --collect-submodules lexi_engine --add-data lexi_engine/fonts:lexi_engine/fonts --exclude-module tkinter --paths .)
 if [[ "$EDITION" == "core" ]]; then
@@ -33,7 +55,12 @@ if [[ "$EDITION" == "core" ]]; then
 else
   ARGS+=(--collect-submodules skimage.measure --collect-all pycolmap --collect-all trimesh)
 fi
-python3 -m PyInstaller "${ARGS[@]}" entry.py
+python3 -m PyInstaller "${ARGS[@]}" "${EXTRA[@]+"${EXTRA[@]}"}" entry.py
+# the frozen engine must report Khmer shaping on macOS when FriBiDi was bundled
+if [[ "$(uname)" == "Darwin" && ${#EXTRA[@]} -gt 0 ]]; then
+  echo '{"id":1,"method":"engine.info","params":{}}' | LEXI_SECRETS_DIR="$(mktemp -d)" "dist/lexi-engine" serve 2>/dev/null | grep -q '"khmer_shaping": true' \
+    || { echo "FAIL: the frozen engine has no Khmer shaping (FriBiDi not loaded)" >&2; exit 1; }
+fi
 if [[ "${LEXI_ALLOW_GPL_HEIF:-0}" != "1" ]] && strings "dist/lexi-engine" 2>/dev/null | grep -q "libx265"; then
   echo "FAIL: libx265 (GPL) is inside dist/lexi-engine" >&2; exit 1
 fi

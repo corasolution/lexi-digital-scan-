@@ -218,6 +218,7 @@ class Engine:
         from . import pdfmeta
         return {"version": __version__, "tesseract_langs": ops.tesseract_langs(),
                 "pdfa": bool(pdfmeta.gs_binary() and pdfmeta.icc_profile()), "heic": ops.HEIC_OK,
+                "khmer_shaping": __import__("PIL.features", fromlist=["check"]).check("raqm"),  # labels / reports draw Khmer correctly
                 "features": FEATURES, "edition": "3d" if FEATURES["3d"] else "core",
                 "profiles": list(ops.enh.DEFAULTS.keys()), "defaults": ops.enh.DEFAULTS,
                 "dc_fields": DC_FIELDS, "local_fields": LOCAL_FIELDS, "required": REQUIRED_FOR_EXPORT,

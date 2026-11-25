@@ -84,6 +84,8 @@ def rpc(tmp_path_factory):
 def test_info(rpc):
     info = rpc.call("engine.info")
     assert "khm" in info["tesseract_langs"] and "eng" in info["tesseract_langs"]
+    # labels, reports and the Khmer test fixtures need it (macOS: FriBiDi, bundled by build-engine.sh)
+    assert info["khmer_shaping"] is True, "Pillow has no Khmer shaping (raqm/FriBiDi)"
 
 
 def test_book_flow(rpc):
