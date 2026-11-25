@@ -362,6 +362,22 @@ def test_photogrammetry_coverage_and_preview(rpc, fx3d):
     assert v["kind"] == "reconstructed" and res["stats"]["faces"] > 5000 and res["stats"]["vertex_colors"]
 
 
+def test_apple_object_capture(rpc, fx3d):
+    """macOS on Apple Silicon with native/objcap built (LEXI_OBJCAP, scripts/dev-mac.sh sets it): the
+    real RealityKit Object Capture turns the orbit photos into a textured model version (~20 s)."""
+    _needs_3d(rpc)
+    if not rpc.call("object.backends")["apple"]:
+        pytest.skip("needs a Mac with Apple Silicon and native/objcap built (scripts/build-objcap.sh)")
+    it = rpc.call("item.create", type="object", title="Vase (Object Capture)", metadata={"language": "zxx", "rights": "Public domain"})
+    rpc.call("item.add_files", id=it["id"], files=sorted(str(p) for p in (fx3d / "orbit").glob("*.jpg")))
+    res = rpc.call("object.reconstruct", id=it["id"], backend="apple", quality="low")
+    v = res["item"]["versions"][-1]
+    assert v["kind"] == "reconstructed" and res["stats"]["faces"] > 1000 and res["stats"]["textured"], res["stats"]
+    roles = {f["role"] for f in v["pages"] + v["derivatives"]}
+    assert {"model", "preview"} <= roles, roles
+    assert any(f["role"] == "model" and f["extra"].get("access") for f in v["derivatives"] + v["pages"])  # GLB for viewing
+
+
 def test_finger_removal_new_version(rpc, tmp_path):
     """Fingers holding a page at its edge are found (skin coming in from the edge, not skin-like print
     inside the page), filled in a NEW "Fingers removed" version; the source stays as it was."""

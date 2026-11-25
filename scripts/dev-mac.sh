@@ -16,6 +16,9 @@ if [[ -x "$ENV/bin/tesseract" ]]; then
 else
   echo "warning: no Tesseract in $ENV — OCR will not work"
 fi
+# the macOS Object Capture helper, once built (scripts/build-objcap.sh / swift build in native/objcap)
+OBJCAP="$ROOT/native/objcap/.build/release/lexi-objcap"
+[[ -x "$OBJCAP" && -z "${LEXI_OBJCAP:-}" ]] && export LEXI_OBJCAP="$OBJCAP"
 "$PY" -c 'from PIL import features; import sys; sys.exit(0 if features.check("raqm") else 1)' \
   || echo "warning: Pillow has no Khmer shaping (raqm/FriBiDi missing) — Khmer text will render broken"
 
