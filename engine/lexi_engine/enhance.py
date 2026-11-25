@@ -60,7 +60,7 @@ def detect_page(img: np.ndarray, min_area_ratio: float = 0.2, supported_only: bo
     # lamp and runs to the frame edge. Score every candidate — incl. quads from the page's long
     # straight edges — by how much of each side lies on a real image edge (a side along the frame
     # border or across the desk has none) and keep the largest well-supported one.
-    quad = _best_supported_quad(gray, [q for q in (contour, region) if q is not None], min_area_ratio)
+    quad = _best_supported_quad(gray, [q for q in (contour, region) if q is not None], min_area_ratio, small)
     if quad is None and not supported_only:
         quad = contour if contour is not None else region  # nothing well supported: as before
     if quad is None:
@@ -152,15 +152,86 @@ def _line_quads(edges: np.ndarray, min_area: float) -> list[np.ndarray]:
     return out
 
 
-def _best_supported_quad(gray: np.ndarray, extra: list[np.ndarray], min_area_ratio: float):
-    """The largest candidate whose every side is supported by image edges (score = area × mean support²)."""
+GRABCUT_IOU_MIN = 0.8  # a candidate must cover the same area as the colour region (intersection / union)
+
+
+def _angles_ok(q: np.ndarray, lo: float = 55, hi: float = 125) -> bool:
+    """A page photographed from above keeps corners near 90° even at an angle; steep diagonals are
+    lines inside the picture (a dress, an arm), not the page edge."""
+    for i in range(4):
+        v1, v2 = q[i - 1] - q[i], q[(i + 1) % 4] - q[i]
+        cos = float(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-9))
+        if not lo <= np.degrees(np.arccos(np.clip(cos, -1, 1))) <= hi:
+            return False
+    return True
+
+
+def _grabcut_mask(small: np.ndarray):
+    """The page as a COLOUR region (GrabCut from the central rectangle, at ≤ 256 px, 3 rounds): a
+    blue cover on brown wood has the same grey level as the desk, so grey thresholds miss it.
+    Filled largest component at `small` size, or None when it is tiny or the whole frame."""
+    h, w = small.shape[:2]
+    s = min(1.0, 256.0 / max(h, w))
+    im = cv2.resize(small, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else small
+    H, W = im.shape[:2]
+    m = max(2, int(0.04 * max(H, W)))
+    mask = np.zeros((H, W), np.uint8)
+    try:
+        cv2.grabCut(im, mask, (m, m, W - 2 * m, H - 2 * m), np.zeros((1, 65), np.float64),
+                    np.zeros((1, 65), np.float64), 3, cv2.GC_INIT_WITH_RECT)
+    except cv2.error:
+        return None
+    fg = np.where((mask == 1) | (mask == 3), 255, 0).astype(np.uint8)
+    fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(fg)
+    if n < 2:
+        return None
+    big = np.where(lab == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA])), 255, 0).astype(np.uint8)
+    cnts, _ = cv2.findContours(big, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    filled = np.zeros_like(big)
+    cv2.drawContours(filled, cnts, -1, 255, cv2.FILLED)
+    if not 0.12 * H * W <= cv2.countNonZero(filled) <= 0.95 * H * W:
+        return None
+    return cv2.resize(filled, (w, h), interpolation=cv2.INTER_NEAREST) if s < 1 else filled
+
+
+def _best_supported_quad(gray: np.ndarray, extra: list[np.ndarray], min_area_ratio: float, small: np.ndarray | None = None):
+    """The best outline among the contour/region results and quads from long straight edges.
+    With a colour region (GrabCut, when `small` is given): the candidate that covers the same area
+    best (IoU ≥ GRABCUT_IOU_MIN), edge support as tie-breaker — so a straight-edge quad on the real
+    page edge beats both the rough colour outline and strong straight lines INSIDE a picture cover.
+    Without one: the largest candidate whose every side lies on image edges (area × mean support²).
+    Candidates with steep corners are dropped either way (`_angles_ok`)."""
     edges, dist = _edge_dist(gray)
     sa = float(gray.shape[0] * gray.shape[1])
+    cands = list(extra) + _line_quads(edges, min_area_ratio * sa)
+    fg = _grabcut_mask(small) if small is not None else None
     best = None
-    cands = sorted(list(extra) + _line_quads(edges, min_area_ratio * sa), key=cv2.contourArea, reverse=True)
-    for q in cands:
+    if fg is not None:
+        cnts, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        g = _max_area_quad(cv2.convexHull(max(cnts, key=cv2.contourArea)))
+        if g is not None:
+            cands.append(order_quad(g))
+        fga = cv2.countNonZero(fg)
+        for q in cands:
+            if not _angles_ok(q):
+                continue
+            qm = np.zeros_like(fg)
+            cv2.fillConvexPoly(qm, q.astype(np.int32), 255)
+            inter = cv2.countNonZero(cv2.bitwise_and(qm, fg))
+            iou = inter / (cv2.countNonZero(qm) + fga - inter + 1e-9)
+            if iou < GRABCUT_IOU_MIN:
+                continue
+            score = iou * (0.75 + 0.25 * float(np.mean(_side_support(q, dist))))
+            if best is None or score > best[0]:
+                best = (score, q)
+        if best is not None:
+            return best[1]
+    for q in sorted(cands, key=cv2.contourArea, reverse=True):
         if best is not None and cv2.contourArea(q) / sa <= best[0]:
             break  # score ≤ area share (support ≤ 1): no smaller quad can win — same result, far fewer checks
+        if not _angles_ok(q):
+            continue
         sides = _side_support(q, dist)
         if min(sides) < EDGE_SUPPORT_MIN:
             continue
