@@ -58,3 +58,13 @@ Lexi source lines — never item data, paths, metadata or credentials) are POSTe
 LEXI_PLATFORM.md §9): it answers 202 when stored, so the app deletes its copy; unsent reports wait in the
 per-user `crash-reports/` folder (max 200). Read them at `account.lexicoretech.com/admin/crashes`.
 Deploying: `wrangler d1 execute lexi-ai --file schema.sql` adds the two crash tables, then `wrangler deploy`.
+
+## Windows installer without a Windows PC (GitHub Actions)
+
+`.github/workflows/windows-installer.yml` builds the NSIS installer on a GitHub-hosted Windows runner:
+Actions → windows-installer → Run workflow (edition core / 3d / both, Tesseract models, decode-only HEIC on/off).
+It stages Tesseract (Chocolatey UB Mannheim + models) and Siegfried, runs the app checks, builds the sidecar
+with `scripts/build-engine.ps1`, smoke-tests it (`engine.info`), bundles with `tauri build --bundles nsis` and
+uploads `dist-release/<edition>/*.exe` as the run's artifact. Without the `LEXI_LICENCE_PUBKEY` secret it is a
+**test build** (TEST licence key); without decode-only HEIC it carries the PyPI pillow-heif wheel (GPL x265) —
+do not distribute either. Unsigned (no Authenticode): Windows SmartScreen warns on first start.

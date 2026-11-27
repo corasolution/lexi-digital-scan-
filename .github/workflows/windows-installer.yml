@@ -1,0 +1,111 @@
+# Windows installer of Lexi Digital Scan, built on a GitHub-hosted Windows runner (there is no Windows
+# PC in the build workspace). Start it by hand: Actions → windows-installer → Run workflow.
+# The result is an NSIS installer (Lexi Digital Scan_<version>_x64-setup.exe) in the run's artifacts.
+#
+# A TEST build unless the secrets are set: it carries the TEST licence key (Free, or test licences only)
+# and, unless decode_only_heif is on, the PyPI pillow-heif wheel, which links GPL x265 — do not
+# distribute such a build. Real releases: scripts/release.sh on the Windows release PC (docs/RELEASE.md).
+name: windows-installer
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: "Edition to build"
+        type: choice
+        options: [core, 3d, both]
+        default: core
+      decode_only_heif:
+        description: "Build the decode-only libheif (no GPL x265; slow, scripts/build-heif-decoder.ps1 is untested on Windows)"
+        type: boolean
+        default: false
+      tessdata:
+        description: "Tesseract models"
+        type: choice
+        options: [best, standard, fast]
+        default: best
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: app/src-tauri }
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+
+      - name: Tesseract (UB Mannheim) + Khmer/English models into resources/
+        run: |
+          choco install tesseract --no-progress -y
+          ./scripts/fetch-tesseract.ps1 -Variant ${{ inputs.tessdata }}
+      - name: Siegfried (PRONOM) into resources/
+        run: ./scripts/fetch-siegfried.ps1
+
+      - name: App checks
+        working-directory: app
+        run: |
+          npm ci
+          npm run check:i18n
+          npm run test:messages
+          npx tsc --noEmit -p .
+
+      - name: Decode-only HEIC (optional)
+        if: ${{ inputs.decode_only_heif }}
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Decode-only HEIC build
+        if: ${{ inputs.decode_only_heif }}
+        working-directory: engine
+        run: |
+          python -m pip install -q -r requirements.txt
+          ../scripts/build-heif-decoder.ps1 -Work "$PWD\.heif-build"
+      - name: Licence key for the sidecar
+        run: |
+          $key = "${{ secrets.LEXI_LICENCE_PUBKEY }}"
+          if (-not $key) {
+            $key = python -c "import sys; sys.path.insert(0,'engine/tests'); from licence_test_key import TEST_PUBLIC; print(TEST_PUBLIC)"
+            Write-Host "::warning::no LEXI_LICENCE_PUBKEY secret — TEST licence key, a test build"
+          }
+          "LEXI_LICENCE_PUBKEY=$key" | Out-File -Append $env:GITHUB_ENV
+          if ("${{ inputs.decode_only_heif }}" -ne "true") {
+            "LEXI_ALLOW_GPL_HEIF=1" | Out-File -Append $env:GITHUB_ENV
+            Write-Host "::warning::PyPI pillow-heif (GPL x265) — a test build, not for distribution"
+          }
+          "LEXI_VERSION=$(node -p "require('./app/package.json').version")" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Build
+        run: |
+          $editions = switch ("${{ inputs.edition }}") { "both" { @("core","3d") } default { @("${{ inputs.edition }}") } }
+          foreach ($ed in $editions) {
+            Write-Host "### $ed edition"
+            ./scripts/build-engine.ps1 -Edition $ed
+            # smoke test: the frozen engine must answer engine.info
+            $tmp = Join-Path $env:RUNNER_TEMP "smoke-$ed"; New-Item -ItemType Directory -Force $tmp | Out-Null
+            Set-Content -Path "$tmp\req.json" -Value '{"id":1,"method":"engine.info","params":{}}'
+            $env:LEXI_SECRETS_DIR = $tmp
+            $p = Start-Process -FilePath "$PWD\engine\dist\lexi-engine.exe" -ArgumentList serve -NoNewWindow -PassThru `
+                   -RedirectStandardInput "$tmp\req.json" -RedirectStandardOutput "$tmp\out.json" -RedirectStandardError "$tmp\err.txt"
+            if (-not $p.WaitForExit(180000)) { $p.Kill() }
+            $out = Get-Content "$tmp\out.json" -Raw
+            Write-Host $out; Get-Content "$tmp\err.txt" -ErrorAction SilentlyContinue | Write-Host
+            if ($out -notmatch '"result"') { throw "the frozen $ed engine did not answer engine.info" }
+            if ($out -notmatch '"khmer_shaping": true') { Write-Host "::warning::$ed engine: Khmer shaping (raqm/FriBiDi) not reported — check labels and the monthly report on Windows" }
+            Push-Location app
+            if ($ed -eq "3d") { npx tauri build --bundles nsis --config src-tauri/tauri.3d.conf.json } else { npx tauri build --bundles nsis }
+            Pop-Location
+            New-Item -ItemType Directory -Force "dist-release\$ed" | Out-Null
+            Move-Item app\src-tauri\target\release\bundle\nsis\*.exe "dist-release\$ed\"
+            Get-ChildItem "dist-release\$ed" | Format-Table Name, @{n="MB";e={[math]::Round($_.Length/1MB)}}
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lexi-digital-scan-windows-${{ env.LEXI_VERSION }}
+          path: dist-release/
+          if-no-files-found: error

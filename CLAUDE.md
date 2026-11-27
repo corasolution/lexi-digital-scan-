@@ -180,6 +180,7 @@ scripts/issue-licence.py create the licence key pair once; issue licence files; 
 scripts/upload-release.py upload a release to R2 (installers first, latest.json last, keep 3)
 scripts/test-matrix.sh   engine suite on SQLite and PostgreSQL (PG_URL=… a throwaway test DB, never a production hub)
 .github/workflows/engine.yml  the same matrix for GitHub Actions (written, not run here)
+.github/workflows/windows-installer.yml  NSIS installer on a GitHub Windows runner (workflow_dispatch; test build unless secrets set; docs/RELEASE.md)
 scripts/lexi-hub.service  systemd unit for the hub on the MoT server
 ```
 
