@@ -40,7 +40,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: app/src-tauri }
       - uses: actions/setup-go@v5
-        with: { go-version: stable }
+        with: { go-version: stable, cache: false }
 
       - name: Tesseract (UB Mannheim) + Khmer/English models into resources/
         run: |
@@ -83,26 +83,29 @@ jobs:
       - name: Build
         run: |
           $editions = switch ("${{ inputs.edition }}") { "both" { @("core","3d") } default { @("${{ inputs.edition }}") } }
+          $root = $env:GITHUB_WORKSPACE
           foreach ($ed in $editions) {
             Write-Host "### $ed edition"
-            ./scripts/build-engine.ps1 -Edition $ed
+            Set-Location $root
+            ./scripts/build-engine.ps1 -Edition $ed   # the script Set-Locations into engine\
+            Set-Location $root
             # smoke test: the frozen engine must answer engine.info
             $tmp = Join-Path $env:RUNNER_TEMP "smoke-$ed"; New-Item -ItemType Directory -Force $tmp | Out-Null
             Set-Content -Path "$tmp\req.json" -Value '{"id":1,"method":"engine.info","params":{}}'
             $env:LEXI_SECRETS_DIR = $tmp
-            $p = Start-Process -FilePath "$PWD\engine\dist\lexi-engine.exe" -ArgumentList serve -NoNewWindow -PassThru `
+            $p = Start-Process -FilePath "$root\engine\dist\lexi-engine.exe" -ArgumentList serve -NoNewWindow -PassThru `
                    -RedirectStandardInput "$tmp\req.json" -RedirectStandardOutput "$tmp\out.json" -RedirectStandardError "$tmp\err.txt"
             if (-not $p.WaitForExit(180000)) { $p.Kill() }
             $out = Get-Content "$tmp\out.json" -Raw
             Write-Host $out; Get-Content "$tmp\err.txt" -ErrorAction SilentlyContinue | Write-Host
             if ($out -notmatch '"result"') { throw "the frozen $ed engine did not answer engine.info" }
             if ($out -notmatch '"khmer_shaping": true') { Write-Host "::warning::$ed engine: Khmer shaping (raqm/FriBiDi) not reported — check labels and the monthly report on Windows" }
-            Push-Location app
+            Push-Location "$root\app"
             if ($ed -eq "3d") { npx tauri build --bundles nsis --config src-tauri/tauri.3d.conf.json } else { npx tauri build --bundles nsis }
             Pop-Location
-            New-Item -ItemType Directory -Force "dist-release\$ed" | Out-Null
-            Move-Item app\src-tauri\target\release\bundle\nsis\*.exe "dist-release\$ed\"
-            Get-ChildItem "dist-release\$ed" | Format-Table Name, @{n="MB";e={[math]::Round($_.Length/1MB)}}
+            New-Item -ItemType Directory -Force "$root\dist-release\$ed" | Out-Null
+            Move-Item "$root\app\src-tauri\target\release\bundle\nsis\*.exe" "$root\dist-release\$ed\"
+            Get-ChildItem "$root\dist-release\$ed" | Format-Table Name, @{n="MB";e={[math]::Round($_.Length/1MB)}}
           }
       - uses: actions/upload-artifact@v4
         with:
